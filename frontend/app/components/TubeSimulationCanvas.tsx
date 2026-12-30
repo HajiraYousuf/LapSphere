@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -26,6 +25,34 @@ const TUBE_OPTIONS = [
 ];
 
 type PourPhase = "idle" | "pouring" | "reacting";
+
+interface TubeActionPlan {
+  chemical?: string;
+  pour?: boolean;
+  tilt_deg?: number;
+  stream_color?: string;
+  liquid_color_hex?: string;
+  duration_ms?: number;
+  visual_effect?: string;
+  intensity?: number;
+  target_fill_pct?: number;
+}
+
+interface TubePlan {
+  tube_a_action?: TubeActionPlan;
+  tube_b_action?: TubeActionPlan;
+  result_tube_action?: TubeActionPlan;
+}
+
+type ExtendedReactionResult = ReactionResult & {
+  tube_plan?: TubePlan | null;
+  source?: string;
+  chemical_a?: string;
+  chemical_b?: string;
+  liquid_color_hex?: string;
+  visual_effect?: string;
+  intensity?: number;
+};
 
 interface TubeSimulationCanvasProps {
   reaction: ReactionResult | null;
@@ -148,17 +175,18 @@ export function TubeSimulationCanvas({
   const [pourPhase, setPourPhase] = useState<PourPhase>("idle");
   const [requestError, setRequestError] = useState<string | null>(null);
 
-  const plan = reaction?.tube_plan ?? null;
+  const extendedReaction = reaction as ExtendedReactionResult | null;
+  const plan = extendedReaction?.tube_plan ?? null;
 
   const chemicalA = getChemicalName(
-    plan?.tube_a_action.chemical,
-    reaction?.chemical_a,
+    plan?.tube_a_action?.chemical,
+    extendedReaction?.chemical_a,
     tubeA
   );
 
   const chemicalB = getChemicalName(
-    plan?.tube_b_action.chemical,
-    reaction?.chemical_b,
+    plan?.tube_b_action?.chemical,
+    extendedReaction?.chemical_b,
     tubeB
   );
 
@@ -166,8 +194,8 @@ export function TubeSimulationCanvas({
   const liquidColorB = getReactantColor(chemicalB);
 
   const liquidColor =
-    reaction?.liquid_color_hex ||
-    plan?.result_tube_action.liquid_color_hex ||
+    extendedReaction?.liquid_color_hex ||
+    plan?.result_tube_action?.liquid_color_hex ||
     "#DCEBFA";
 
   // Theme styles
@@ -251,7 +279,7 @@ export function TubeSimulationCanvas({
       return;
     }
 
-    if (!reaction) {
+    if (!extendedReaction) {
       setPourPhase("idle");
       return;
     }
@@ -259,15 +287,15 @@ export function TubeSimulationCanvas({
     const duration = Math.max(
       1200,
       Math.min(
-        plan?.result_tube_action.duration_ms ?? 3200,
+        plan?.result_tube_action?.duration_ms ?? 3200,
         10000
       )
     );
 
     const hasPouring =
       !plan ||
-      plan.tube_a_action.pour ||
-      plan.tube_b_action.pour;
+      Boolean(plan.tube_a_action?.pour) ||
+      Boolean(plan.tube_b_action?.pour);
 
     if (!hasPouring) {
       setPourPhase("reacting");
@@ -293,14 +321,14 @@ export function TubeSimulationCanvas({
       window.clearTimeout(reactionTimer);
       window.clearTimeout(idleTimer);
     };
-  }, [isLoading, reaction, plan]);
+  }, [isLoading, extendedReaction, plan]);
 
   const tiltA = useMemo(() => {
     if (isLoading) return 48;
     if (pourPhase !== "pouring") return 0;
 
-    return plan?.tube_a_action.pour
-      ? plan.tube_a_action.tilt_deg
+    return plan?.tube_a_action?.pour
+      ? (plan.tube_a_action.tilt_deg ?? 48)
       : 0;
   }, [isLoading, pourPhase, plan]);
 
@@ -308,28 +336,28 @@ export function TubeSimulationCanvas({
     if (isLoading) return -48;
     if (pourPhase !== "pouring") return 0;
 
-    return plan?.tube_b_action.pour
-      ? plan.tube_b_action.tilt_deg
+    return plan?.tube_b_action?.pour
+      ? (plan.tube_b_action.tilt_deg ?? -48)
       : 0;
   }, [isLoading, pourPhase, plan]);
 
   const showStreamA =
     pourPhase === "pouring" &&
-    (plan?.tube_a_action.pour ?? true);
+    (plan?.tube_a_action?.pour ?? true);
 
   const showStreamB =
     pourPhase === "pouring" &&
-    (plan?.tube_b_action.pour ?? true);
+    (plan?.tube_b_action?.pour ?? true);
 
   const streamColorA =
-    plan?.tube_a_action.stream_color || liquidColorA;
+    plan?.tube_a_action?.stream_color || liquidColorA;
 
   const streamColorB =
-    plan?.tube_b_action.stream_color || liquidColorB;
+    plan?.tube_b_action?.stream_color || liquidColorB;
 
   const effect = String(
-    plan?.result_tube_action.visual_effect ??
-      reaction?.visual_effect ??
+    plan?.result_tube_action?.visual_effect ??
+      extendedReaction?.visual_effect ??
       "none"
   ).toLowerCase();
 
@@ -337,15 +365,15 @@ export function TubeSimulationCanvas({
     0,
     Math.min(
       5,
-      plan?.result_tube_action.intensity ??
-        reaction?.intensity ??
+      plan?.result_tube_action?.intensity ??
+        extendedReaction?.intensity ??
         0
     )
   );
 
   const targetFillPct =
     pourPhase === "reacting"
-      ? plan?.result_tube_action.target_fill_pct ?? 78
+      ? (plan?.result_tube_action?.target_fill_pct ?? 78)
       : pourPhase === "pouring"
         ? 65
         : 52;
@@ -370,12 +398,12 @@ export function TubeSimulationCanvas({
     pourPhase === "reacting" &&
     (effect === "color_change" ||
       effect === "precipitate" ||
-      Boolean(reaction?.liquid_color_hex));
+      Boolean(extendedReaction?.liquid_color_hex));
 
   const sourceBadge =
-    reaction?.source === "ai"
+    extendedReaction?.source === "ai"
       ? "AI + Chemistry Tools"
-      : reaction?.source === "fallback"
+      : extendedReaction?.source === "fallback"
         ? "Chemistry Fallback"
         : "Laboratory Ready";
 
@@ -849,7 +877,7 @@ export function TubeSimulationCanvas({
             </div>
           </div>
 
-          {!reaction && !isLoading && (
+          {!extendedReaction && !isLoading && (
             <div className="pointer-events-none absolute bottom-3 left-0 right-0 flex justify-center">
               <span
                 className={`rounded-full border px-3 py-1 text-[9px] ${

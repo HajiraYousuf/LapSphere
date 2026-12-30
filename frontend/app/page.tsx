@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -44,9 +43,11 @@ function isSuccessfulSimulation(
 ): boolean {
   if (!data) return false;
 
+  const source = String(data.source ?? "");
+
   if (
-    data.source !== "ai_agent" &&
-    data.source !== "cached"
+    source !== "ai_agent" &&
+    source !== "cached"
   ) {
     return false;
   }
@@ -355,7 +356,6 @@ export default function HomePage() {
         onSelectSection={handleSelectSection}
         studentName="Hajira Yousuf"
         studentRole="Student"
-        isDarkTheme={isDarkTheme}
       />
 
       {/* Main Application */}
